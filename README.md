@@ -20,7 +20,7 @@ large model's accuracy with the mapped cache divided by its accuracy on its own.
 uses the same recipe: 500 FineWeb-Edu sequences of 1,024 tokens, all-heads features,
 λ = 0.01.
 
-| Pair | Layers | Hidden size | Zero-copy | k = 1 | **k = 8** | Held-out key R² (k = 8) |
+| Pair | Layers | Hidden size | Direct copy | k = 1 | **k = 8** | Held-out key R² (k = 8) |
 |---|---|---|---:|---:|---:|---:|
 | 0.6B → 1.7B | 28 → 28 | 1,024 → 2,048 | 56.1% | 89.3% | **92.2%** | 0.710 |
 | 1.7B → 4B | 28 → 36 | 2,048 → 2,560 | 38.4% | 80.0% | **92.3%** | 0.707 |
@@ -29,9 +29,9 @@ uses the same recipe: 500 FineWeb-Edu sequences of 1,024 tokens, all-heads featu
 | 8B → 32B | 36 → 64 | 4,096 → 5,120 | 63.9% | not run | **94.5%** | 0.685 |
 
 - **k** is how many small-model layers feed each large-model layer.
-- **Zero-copy** gives the large model the small model's cache without mapping it. This is the
+- **Direct copy** gives the large model the small model's cache without mapping it (`zero_copy` in the code). This is the
   baseline the mapper has to beat.
-- For the first four pairs, every k = 8 vs zero-copy and k = 8 vs k = 1 gap is significant on
+- For the first four pairs, every k = 8 vs direct copy and k = 8 vs k = 1 gap is significant on
   a paired test (`scripts/08_paired_test.py`). The smallest is +1.8 points, p = 3e−14.
 
 ![HellaSwag retention for the five pairs](results/plots/writeup/fig1_retention.png)
@@ -44,14 +44,14 @@ What the pairs show:
 3. **When both models have the same depth, one source layer does nearly all the work.** Going
    from k = 1 to k = 8 adds about 2 points. When depth changes (1.7B → 4B), it adds 8.4.
 4. **14B → 32B gets a head start from shared weights.** The 32B's `k_proj` weights show
-   that its layers are copies of the 14B's: layers 0–31 match 14B layers 0–31, and 32–63 match
+   that it reuses the 14B's layers: layers 0–31 match 14B layers 0–31, and 32–63 match
    14B layers 8–39 (Fig 7).
-5. **The method still works without copied layers.** 8B → 32B has the same target as
-   14B → 32B, but the widths differ, so no layer can be a copy. Its probe goes flat (Fig 8), yet
-   the k = 8 mapper still keeps 94.5%. Copied layers are worth about 3 points, not the whole
-   result (Fig 10).
+5. **The method still works without shared layers.** 8B → 32B has the same target as
+   14B → 32B, but the widths differ, so no layer can be shared. Its probe goes flat (Fig 8), yet
+   the k = 8 mapper still keeps 94.5%. Shared layers (together with the smaller size gap) are
+   worth up to about 3 points, not the whole result (Fig 10).
 
-![Same 32B target with and without copied layers](results/plots/writeup/fig10_scale_vs_copies.png)
+![Same 32B target with and without shared layers](results/plots/writeup/fig10_scale_vs_copies.png)
 
 ### Speedup
 
@@ -122,7 +122,7 @@ What to check:
 
 - **Oracle = standalone.** The oracle passes the large model's own cache through the transfer
   path. Any gap means the transfer code is broken.
-- **Mapper > zero-copy.** The fitted map carries real information.
+- **Mapper > direct copy (`zero_copy`).** The fitted map carries real information.
 
 Retention lands near the full run's k = 1 figure (89.3%). With only 200 questions, each
 accuracy is ±3–4 points, so this is a check that the code works, not a result.
@@ -173,16 +173,17 @@ the committed results. It takes about a minute and needs no GPU.
 
 | Figure | What it shows |
 |---|---|
-| `fig1_retention.png` | Retention per pair: zero-copy, k = 1, k = 8 |
+| `fig1_retention.png` | Retention per pair: direct copy, k = 1, k = 8 |
 | `fig2_alignment.png` | Best small-model layer for each large-model layer |
 | `fig3_probe_heatmaps.png` | Single-layer key R² for every layer pair |
 | `fig4_heads.png` | Same-head vs all-heads features |
 | `fig5_heldout_r2.png` | Fit on calibration text vs held-out text |
 | `fig6_speedup.png` | Latency and speedup vs prompt length |
-| `fig7_lineage.png` | 14B → 32B: probe R² next to the cosine similarity of the raw `k_proj` weights |
+| `fig7_lineage.png` | 14B → 32B: cosine of the raw `k_proj` weights (no data) next to the probe R² (activations on text) |
 | `fig8_same_target_probe.png` | Same 32B target: probe from the 14B vs from the 8B |
 | `fig9_examples.png` | Two HellaSwag questions the mapper gets right and wrong (from `scripts/12_failure_examples.py`) |
-| `fig10_scale_vs_copies.png` | Retention with and without copied layers; what the full mapper adds over one layer |
+| `fig10_scale_vs_copies.png` | Retention with and without shared layers; what the full mapper adds over one layer |
+| `fig11_partner.png` | Does each target layer have one clear partner layer? Best single-layer R² by depth, and its lead over the runner-up |
 
 ---
 

@@ -23,7 +23,9 @@ RES = ROOT / "results"
 OUT = RES / "plots" / "writeup"
 
 # Fixed series -> colour mapping, shared by every figure (categorical slots 1-3).
-C_K8, C_K1, C_ZC = "#2a78d6", "#eb6834", "#1baf7a"
+# k = 8 blue and k = 1 green pass the CVD check (dataviz validate_palette.js); direct copy is a
+# neutral gray reference, always drawn hollow and direct-labelled so it never relies on colour.
+C_K8, C_K1, C_ZC = "#2a78d6", "#008a17", "#9a9993"
 C_REF, C_INK, C_MUTED, C_GRID = "#52514e", "#0b0b0b", "#898781", "#e1e0d9"
 
 # 0.6B -> 1.7B all-heads numbers come from the 2026-10-06 Modal runs (devlog); their
@@ -122,31 +124,38 @@ def save(fig, name):
 
 
 def fig_retention(data):
+    """Retention per pair as a dot strip: direct copy -> k = 1 (where scored) -> k = 8."""
     fig, ax = plt.subplots(figsize=(8.8, 3.6))
     style(ax)
-    series = [("zero_copy", "Zero-copy (unmapped)", C_ZC), ("k1", "Mapped, k = 1", C_K1),
-              ("k8", "Mapped, k = 8", C_K8)]
-    w, x = 0.26, np.arange(len(data))
-    for i, (cfg, name, col) in enumerate(series):
-        vals = [d["retention"].get(cfg) for d in data]
-        for j, v in enumerate(vals):
-            xx = x[j] + (i - 1) * w
-            if v is None:
-                ax.text(xx, 3, "not\nrun", ha="center", va="bottom", fontsize=7, color=C_MUTED)
-                continue
-            ax.bar(xx, v, w - 0.03, color=col, label=name if j == 0 else None, zorder=2)
-            if cfg == "k8":
-                ax.text(xx, v + 1.5, f"{v:.1f}", ha="center", va="bottom", fontsize=8.5,
-                        color=C_INK, fontweight="bold")
-    ax.axhline(100, color=C_REF, linewidth=1, linestyle="--", zorder=1)
-    ax.text(-0.45, 101, "standalone target = 100%", ha="left", va="bottom",
-            fontsize=8, color=C_REF)
-    ax.set_xticks(x, [f"{d['label']}\n({d['change']})" for d in data], fontsize=9)
-    ax.set_ylim(0, 110)
-    ax.set_ylabel("HellaSwag retention (%)", color=C_REF, fontsize=9)
+    ax.yaxis.grid(False)
+    ax.xaxis.grid(True, color=C_GRID, linewidth=0.8)
+    for i, d in enumerate(data):
+        r = d["retention"]
+        z, k1, k8 = r["zero_copy"], r.get("k1"), r["k8"]
+        ax.plot([min(z, k8), max(z, k8)], [i, i], color=C_GRID, linewidth=3, zorder=1)
+        ax.scatter([z], [i], s=64, facecolor="white", edgecolor=C_ZC, linewidth=1.8, zorder=3,
+                   label="direct copy (no mapping)" if i == 0 else None)
+        ax.text(z, i - 0.24, f"{z:.1f}", ha="center", fontsize=8, color=C_REF)
+        if k1 is not None:
+            ax.scatter([k1], [i], s=64, color=C_K1, edgecolor="white", linewidth=1.5, zorder=4,
+                       label="mapped, k = 1" if i == 0 else None)
+            ax.text(k1, i + 0.36, f"{k1:.1f}", ha="center", fontsize=8, color=C_REF)
+        ax.scatter([k8], [i], s=64, color=C_K8, edgecolor="white", linewidth=1.5, zorder=5,
+                   label="mapped, k = 8" if i == 0 else None)
+        ax.text(k8 + 1.2, i, f"{k8:.1f}", ha="left", va="center", fontsize=8.5, color=C_INK,
+                fontweight="bold")
+        if k1 is None:
+            ax.text(z + 1.5, i + 0.36, "k = 1 not scored", ha="left", fontsize=7.5, color=C_MUTED)
+    ax.axvline(100, color=C_REF, linewidth=1, linestyle="--", zorder=1)
+    ax.text(99.6, len(data) - 0.45, "large model on its own = 100%", ha="right", fontsize=8,
+            color=C_REF)
+    ax.set_yticks(range(len(data)), [f"{d['label']}  ({d['change']})" for d in data], fontsize=9)
+    ax.set_ylim(len(data) - 0.4, -0.6)
+    ax.set_xlim(30, 104)
+    ax.set_xlabel("HellaSwag retention (%)", color=C_REF, fontsize=9)
     ax.set_title("Accuracy kept when the big model reads a transferred cache",
                  loc="left", fontsize=11, color=C_INK)
-    ax.legend(frameon=False, fontsize=8.5, loc="lower right", ncol=3, bbox_to_anchor=(1, -0.32))
+    ax.legend(frameon=False, fontsize=8.5, loc="upper center", ncol=3, bbox_to_anchor=(0.45, -0.17))
     save(fig, "fig1_retention.png")
 
 
@@ -318,9 +327,10 @@ def fig_lineage():
     """14B -> 32B: activation probe next to raw-weight similarity, same layer grid."""
     w = json.loads((RES / "qwen3_14b_to_32b/kproj_cos.json").read_text())
     pr = torch.load(RES / "qwen3_14b_to_32b/probe_r2_n500.pt", weights_only=False)
-    panels = [(pr["r2"]["k_content"].float().mean(-1).numpy(), "Key R² from the probe (activations)",
-               "R²", 0.8),
-              (np.array(w["cos"]), "Cosine of k_proj weights (no data involved)", "cosine", 0.9)]
+    panels = [(np.array(w["cos"]), "Weights: cosine of k_proj matrices (no text involved)",
+               "cosine", 0.9),
+              (pr["r2"]["k_content"].float().mean(-1).numpy(),
+               "Behaviour: key R² on 500 FineWeb passages", "R²", 0.8)]
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.4))
     for ax, (g, title, cl, vmax) in zip(axes, panels):
         im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
@@ -331,7 +341,7 @@ def fig_lineage():
         cb.set_label(cl, fontsize=8, color=C_REF)
         cb.ax.tick_params(labelsize=8, colors=C_REF)
     axes[0].set_ylabel("14B layer", fontsize=8.5, color=C_REF)
-    fig.suptitle("Qwen3-32B's layers line up with copies of Qwen3-14B's: 0–31, then 8–39",
+    fig.suptitle("Qwen3-32B reuses Qwen3-14B's layers: 0–31, then 8–39",
                  x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
     fig.tight_layout()
     save(fig, "fig7_lineage.png")
@@ -340,9 +350,9 @@ def fig_lineage():
 def fig_same_target():
     """8B -> 32B probe next to 14B -> 32B (same target, copied layers) and 1.7B -> 4B
     (depth + width change, no copies)."""
-    panels = [("14B → 32B (32B copies 14B layers)", "qwen3_14b_to_32b"),
-              ("8B → 32B (no copies possible)", "qwen3_8b_to_32b"),
-              ("1.7B → 4B (no copies possible)", "qwen3_1.7b_to_4b")]
+    panels = [("14B → 32B (shared layers)", "qwen3_14b_to_32b"),
+              ("8B → 32B (no shared layers possible)", "qwen3_8b_to_32b"),
+              ("1.7B → 4B (no shared layers possible)", "qwen3_1.7b_to_4b")]
     fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.3))
     for ax, (title, pair) in zip(axes, panels):
         pr = torch.load(RES / pair / "probe_r2_n500.pt", weights_only=False)
@@ -369,12 +379,12 @@ def fig_scale_vs_copies(data):
     fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.3), gridspec_kw={"width_ratios": [1, 1.15]})
 
     # Left: retention for the two 32B pairs.
-    rows = [("14B → 32B\ncopied layers", by["14B → 32B"]["retention"]),
-            ("8B → 32B\nno copies possible", by["8B → 32B"]["retention"])]
+    rows = [("14B → 32B\nshared layers", by["14B → 32B"]["retention"]),
+            ("8B → 32B\nno shared layers", by["8B → 32B"]["retention"])]
     for i, (name, r) in enumerate(rows):
         z, m = r["zero_copy"], r["k8"]
         a.plot([z, m], [i, i], color=C_GRID, linewidth=3, zorder=1)
-        a.scatter([z], [i], s=60, color=C_ZC, zorder=2, label="zero-copy" if i == 0 else None)
+        a.scatter([z], [i], s=60, facecolor="white", edgecolor=C_ZC, linewidth=1.8, zorder=2, label="direct copy (no mapping)" if i == 0 else None)
         a.scatter([m], [i], s=60, color=C_K8, zorder=2, label="mapped, k = 8" if i == 0 else None)
         a.text(z, i - 0.17, f"{z:.1f}%", ha="center", fontsize=8.5, color=C_INK)
         a.text(m, i - 0.17, f"{m:.1f}%", ha="center", fontsize=8.5, color=C_INK, fontweight="bold")
@@ -393,7 +403,7 @@ def fig_scale_vs_copies(data):
         p, m = float(np.mean(d["best_src_r2"])), d["r2"]["k8"]["train_k"]
         a2 = d["label"] == "8B → 32B"
         b.plot([p, m], [i, i], color=C_GRID, linewidth=3, zorder=1)
-        b.scatter([p], [i], s=60, color=C_K1, zorder=2, label="best single layer, same head" if i == 0 else None)
+        b.scatter([p], [i], s=60, color=C_K1, zorder=2, label="best single layer, same head (k = 1 probe)" if i == 0 else None)
         b.scatter([m], [i], s=60, color=C_K8, zorder=2, label="mapper: 8 layers, all heads" if i == 0 else None)
         b.text(m + 0.012, i, f"+{m - p:.2f}", va="center", fontsize=8.5, color=C_INK,
                fontweight="bold" if a2 else "normal")
@@ -408,10 +418,54 @@ def fig_scale_vs_copies(data):
         style(ax)
         ax.yaxis.grid(False)
         ax.xaxis.grid(True, color=C_GRID, linewidth=0.8)
-    fig.suptitle("Without copied layers the 32B's probe goes flat, but the mapper still keeps 94.5%",
+    fig.suptitle("Without shared layers the 32B's probe goes flat, but the mapper still keeps 94.5%",
                  x=0.06, ha="left", fontsize=11, color=C_INK, y=1.02)
     fig.tight_layout()
     save(fig, "fig10_scale_vs_copies.png")
+
+
+PAIR_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]  # validated, slots 1-5
+
+
+def fig_partner():
+    """Does each target layer have one clear partner layer in the small model?
+    Left: best single-source key R² at every target depth. Right: how far ahead the best
+    source layer is of the runner-up; a near-zero gap is why the Fig 4 line wiggles."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1.5, 1]})
+    style(a)
+    style(b)
+    rows = []
+    for p, col in zip(PAIRS, PAIR_COLOURS):
+        pr = torch.load(RES / p["probe"], weights_only=False)
+        g = pr["r2"]["k_content"].float().mean(-1).numpy()      # [source, target]
+        top2 = np.sort(g, 0)[-2:]
+        best, gap = top2[1], top2[1] - top2[0]
+        depth = np.linspace(0, 1, g.shape[1])
+        a.plot(depth, best, color=col, linewidth=2,
+               label=f"{p['label']}  ({p['change']})")
+        rows.append((p["label"], p["change"], float(gap.mean()), col))
+    a.set_xlabel("target layer (fraction of depth)", fontsize=8.5, color=C_REF)
+    a.set_ylabel("best single-layer key R²", fontsize=8.5, color=C_REF)
+    a.set_ylim(0, 0.85)
+    a.set_title("How well the single best source layer predicts each target layer",
+                loc="left", fontsize=9.5, color=C_INK)
+    a.legend(frameon=False, fontsize=7.5, loc="upper center", ncol=3, bbox_to_anchor=(0.5, -0.2))
+
+    rows.sort(key=lambda r: r[2])
+    for i, (lab, ch, gap, col) in enumerate(rows):
+        b.barh(i, gap, height=0.6, color=col, zorder=2)
+        b.text(gap + 0.004, i, f"{gap:.3f}", va="center", fontsize=8.5, color=C_INK)
+    b.set_yticks(range(len(rows)), [f"{r[0]}\n({r[1]})" for r in rows], fontsize=8.5)
+    b.yaxis.grid(False)
+    b.xaxis.grid(True, color=C_GRID, linewidth=0.8)
+    b.set_xlim(0, 0.24)
+    b.set_xlabel("R² lead of best source layer over runner-up", fontsize=8.5, color=C_REF)
+    b.set_title("Is there one clear partner?", loc="left", fontsize=9.5, color=C_INK)
+    fig.suptitle("Same depth or shared layers give each target layer one clear partner; "
+                 "otherwise neighbours tie",
+                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
+    fig.tight_layout()
+    save(fig, "fig11_partner.png")
 
 
 def main():
@@ -425,6 +479,7 @@ def main():
     fig_heatmaps(data)
     fig_heads(data)
     fig_heldout(data)
+    fig_partner()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "writeup_data.json").write_text(json.dumps(data))
     print("wrote", OUT / "writeup_data.json")
