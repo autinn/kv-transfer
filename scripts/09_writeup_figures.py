@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import matplotlib
+import matplotlib.patheffects
 import matplotlib.ticker
 
 matplotlib.use("Agg")
@@ -358,7 +359,9 @@ def fig_same_target():
         pr = torch.load(RES / pair / "probe_r2_n500.pt", weights_only=False)
         g = pr["r2"]["k_content"].float().mean(-1).numpy()
         im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=0.8, aspect="auto")
-        ax.plot(g.argmax(0), color=C_K1, linewidth=1.2, label="best source layer")
+        # White halo so the green line stands out against the blue heatmap.
+        ax.plot(g.argmax(0), color=C_K1, linewidth=1.8, label="best source layer",
+                path_effects=[matplotlib.patheffects.withStroke(linewidth=3.6, foreground="white")])
         ax.set_title(title, fontsize=9.5, color=C_INK, loc="left")
         ax.set_xlabel("target layer", fontsize=8.5, color=C_REF)
         ax.tick_params(labelsize=8, colors=C_REF)
