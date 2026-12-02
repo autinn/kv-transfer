@@ -23,9 +23,9 @@ RES = ROOT / "results"
 OUT = RES / "plots" / "writeup"
 
 # Fixed series -> colour mapping, shared by every figure (categorical slots 1-3).
-# k = 8 blue and k = 1 green pass the CVD check (dataviz validate_palette.js); direct copy is a
-# neutral gray reference, always drawn hollow and direct-labelled so it never relies on colour.
-C_K8, C_K1, C_ZC = "#2a78d6", "#008a17", "#9a9993"
+# Direct copy orange, k = 1 (any single-source-layer measure) green, k = 8 blue: passes the
+# colour-blind check (dataviz validate_palette.js). Direct copy is also drawn hollow.
+C_K8, C_K1, C_ZC = "#2a78d6", "#1baf7a", "#f47230"
 C_REF, C_INK, C_MUTED, C_GRID = "#52514e", "#0b0b0b", "#898781", "#e1e0d9"
 
 # 0.6B -> 1.7B all-heads numbers come from the 2026-10-06 Modal runs (devlog); their
@@ -424,7 +424,7 @@ def fig_scale_vs_copies(data):
     save(fig, "fig10_scale_vs_copies.png")
 
 
-PAIR_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]  # validated, slots 1-5
+PAIR_COLOURS = ["#6a4ce2", "#f2a600", "#ee7fac", "#008a17", "#ec4647"]  # validated; avoids the config colours
 
 
 def fig_partner():
