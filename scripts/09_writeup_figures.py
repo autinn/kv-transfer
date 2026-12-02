@@ -24,7 +24,7 @@ OUT = RES / "plots" / "writeup"
 
 # Fixed series -> colour mapping, shared by every figure (categorical slots 1-3).
 # Direct copy orange, k = 1 (any single-source-layer measure) green, k = 8 blue: passes the
-# colour-blind check (dataviz validate_palette.js). Direct copy is also drawn hollow.
+# colour-blind check (dataviz validate_palette.js).
 C_K8, C_K1, C_ZC = "#2a78d6", "#1baf7a", "#f47230"
 C_REF, C_INK, C_MUTED, C_GRID = "#52514e", "#0b0b0b", "#898781", "#e1e0d9"
 
@@ -133,7 +133,7 @@ def fig_retention(data):
         r = d["retention"]
         z, k1, k8 = r["zero_copy"], r.get("k1"), r["k8"]
         ax.plot([min(z, k8), max(z, k8)], [i, i], color=C_GRID, linewidth=3, zorder=1)
-        ax.scatter([z], [i], s=64, facecolor="white", edgecolor=C_ZC, linewidth=1.8, zorder=3,
+        ax.scatter([z], [i], s=64, color=C_ZC, edgecolor="white", linewidth=1.5, zorder=3,
                    label="direct copy (no mapping)" if i == 0 else None)
         ax.text(z, i - 0.24, f"{z:.1f}", ha="center", fontsize=8, color=C_REF)
         if k1 is not None:
@@ -384,7 +384,7 @@ def fig_scale_vs_copies(data):
     for i, (name, r) in enumerate(rows):
         z, m = r["zero_copy"], r["k8"]
         a.plot([z, m], [i, i], color=C_GRID, linewidth=3, zorder=1)
-        a.scatter([z], [i], s=60, facecolor="white", edgecolor=C_ZC, linewidth=1.8, zorder=2, label="direct copy (no mapping)" if i == 0 else None)
+        a.scatter([z], [i], s=60, color=C_ZC, zorder=2, label="direct copy (no mapping)" if i == 0 else None)
         a.scatter([m], [i], s=60, color=C_K8, zorder=2, label="mapped, k = 8" if i == 0 else None)
         a.text(z, i - 0.17, f"{z:.1f}%", ha="center", fontsize=8.5, color=C_INK)
         a.text(m, i - 0.17, f"{m:.1f}%", ha="center", fontsize=8.5, color=C_INK, fontweight="bold")
