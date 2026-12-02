@@ -107,7 +107,7 @@ bash scripts/run_laptop.sh              # Apple silicon
 DEVICE=cpu bash scripts/run_laptop.sh   # any machine
 ```
 
-It needs about 5 GB of downloads and 8 GB of RAM. On an 8-core CPU it took 20 minutes.
+It needs about 5 GB of downloads and 8 GB of RAM. From a fresh clone on an 8-core cloud CPU, it took 25 minutes, downloads included.
 
 Expected result on CPU (MPS runs in float16, so its numbers can differ by a question or two):
 
