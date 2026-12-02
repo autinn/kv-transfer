@@ -26,7 +26,7 @@ uses the same recipe: 500 FineWeb-Edu sequences of 1,024 tokens, all-heads featu
 | 1.7B → 4B | 28 → 36 | 2,048 → 2,560 | 38.4% | 80.0% | **92.3%** | 0.707 |
 | 4B → 8B | 36 → 36 | 2,560 → 4,096 | 91.8% | 92.9% | **95.5%** | 0.752 |
 | 14B → 32B | 40 → 64 | 5,120 → 5,120 | 68.4% | not run | **97.8%** | 0.730 |
-| 8B → 32B | 36 → 64 | 4,096 → 5,120 | 63.9% | not run | **94.5%** | 0.685 |
+| 8B → 32B | 36 → 64 | 4,096 → 5,120 | 63.9% | 81.4% | **94.5%** | 0.685 |
 
 - **k** is how many small-model layers feed each large-model layer.
 - **Direct copy** gives the large model the small model's cache without mapping it (`zero_copy` in the code). This is the

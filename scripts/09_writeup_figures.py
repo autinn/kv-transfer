@@ -147,10 +147,10 @@ def fig_retention(data):
         if k1 is None:
             ax.text(z + 1.5, i + 0.36, "k = 1 not scored", ha="left", fontsize=7.5, color=C_MUTED)
     ax.axvline(100, color=C_REF, linewidth=1, linestyle="--", zorder=1)
-    ax.text(99.6, len(data) - 0.45, "large model on its own = 100%", ha="right", fontsize=8,
+    ax.text(99.6, -0.5, "large model on its own = 100%", ha="right", va="bottom", fontsize=8,
             color=C_REF)
     ax.set_yticks(range(len(data)), [f"{d['label']}  ({d['change']})" for d in data], fontsize=9)
-    ax.set_ylim(len(data) - 0.4, -0.6)
+    ax.set_ylim(len(data) - 0.4, -0.8)
     ax.set_xlim(30, 104)
     ax.set_xlabel("HellaSwag retention (%)", color=C_REF, fontsize=9)
     ax.set_title("Accuracy kept when the big model reads a transferred cache",
