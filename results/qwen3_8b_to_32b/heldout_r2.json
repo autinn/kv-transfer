@@ -1,0 +1,24 @@
+{
+  "mapper_k1_lam0.01_allheads_ho2": {
+    "k": "k1",
+    "lam": 0.01,
+    "all_heads": true,
+    "holdout_shards": 2,
+    "n_shards": 20,
+    "train_r2_k": 0.5975144981057383,
+    "train_r2_v": 0.4329072479449678,
+    "heldout_r2_k": 0.5823230571113527,
+    "heldout_r2_v": 0.41350186520139687
+  },
+  "mapper_k8_lam0.01_allheads_ho2": {
+    "k": "k8",
+    "lam": 0.01,
+    "all_heads": true,
+    "holdout_shards": 2,
+    "n_shards": 20,
+    "train_r2_k": 0.7355804907856509,
+    "train_r2_v": 0.6178171483334154,
+    "heldout_r2_k": 0.6848507868708111,
+    "heldout_r2_v": 0.5457683843560517
+  }
+}

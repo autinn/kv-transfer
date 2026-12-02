@@ -49,6 +49,11 @@ PAIRS = [
      "probe": "qwen3_14b_to_32b/probe_r2_n500.pt", "eval": "qwen3_14b_to_32b/eval_tasks.json",
      "heldout": "qwen3_14b_to_32b_allheads_a100/heldout_r2.json",
      "eval_allheads": "qwen3_14b_to_32b_allheads_a100/eval_tasks.json"},
+    # Same target as 14B -> 32B, so standalone and oracle were not re-run (modal_pair.py).
+    {"key": "8b_32b", "label": "8B → 32B", "change": "depth + width", "Ls": 36, "Lt": 64,
+     "probe": "qwen3_8b_to_32b/probe_r2_n500.pt", "eval": "qwen3_8b_to_32b/eval_tasks.json",
+     "heldout": "qwen3_8b_to_32b/heldout_r2.json",
+     "baselines": "qwen3_14b_to_32b/eval_tasks.json"},
 ]
 
 
@@ -71,6 +76,9 @@ def load_pair(p: dict) -> dict:
             a = json.loads((RES / p["eval_allheads"]).read_text())
             h["k8"] = acc(a, "mapper_k8_lam0.01_allheads")
             h["k8_samehead"] = acc(a, "mapper_k8_lam0.01")
+        if "baselines" in p:
+            b = json.loads((RES / p["baselines"]).read_text())
+            h["standalone"], h["oracle"] = acc(b, "standalone"), acc(b, "oracle")
         out["hellaswag"] = h
         r2 = {}
         for name, v in json.loads((RES / p["heldout"]).read_text()).items():
@@ -114,7 +122,7 @@ def save(fig, name):
 
 
 def fig_retention(data):
-    fig, ax = plt.subplots(figsize=(7.2, 3.6))
+    fig, ax = plt.subplots(figsize=(8.8, 3.6))
     style(ax)
     series = [("zero_copy", "Zero-copy (unmapped)", C_ZC), ("k1", "Mapped, k = 1", C_K1),
               ("k8", "Mapped, k = 8", C_K8)]
@@ -143,7 +151,7 @@ def fig_retention(data):
 
 
 def fig_alignment(data):
-    fig, axes = plt.subplots(1, 4, figsize=(10, 2.9))
+    fig, axes = plt.subplots(1, len(data), figsize=(2.6 * len(data), 2.9))
     for ax, d in zip(axes, data):
         style(ax)
         ax.yaxis.grid(False)
@@ -167,7 +175,7 @@ def fig_alignment(data):
 
 def fig_heatmaps(data):
     have = [d for d in data if d["probe_k"] is not None]
-    fig, axes = plt.subplots(1, len(have), figsize=(3.4 * len(have), 3.3))
+    fig, axes = plt.subplots(1, len(have), figsize=(2.9 * len(have), 3.1))
     for ax, d in zip(axes, have):
         g = np.array(d["probe_k"])
         im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=0.8, aspect="auto")
@@ -236,8 +244,8 @@ def fig_heldout(data):
     save(fig, "fig5_heldout_r2.png")
 
 
-# Only pairs with a fitted, evaluated mapper. 8B -> 32B was timed (the paper's Table 16)
-# but never fitted or scored, so it stays out of the figure.
+# 8B -> 32B stays out: it was timed at k = 12 (the paper's Table 16) but fitted and scored
+# at k = 8, so its 5.7-17.4x doesn't belong to the mapper behind its 94.5%.
 SPEEDUP = [  # (label, file, colour); all bf16 mapper, all-heads features
     ("14B → 32B, H100", "speedup_h100/qwen3_14b_to_32b.json", C_K8),
     ("0.6B → 1.7B, L4", "speedup_0.6b_1.7b/l4_full_protocol.json", C_ZC),
@@ -329,10 +337,89 @@ def fig_lineage():
     save(fig, "fig7_lineage.png")
 
 
+def fig_same_target():
+    """8B -> 32B probe next to 14B -> 32B (same target, copied layers) and 1.7B -> 4B
+    (depth + width change, no copies)."""
+    panels = [("14B → 32B (32B copies 14B layers)", "qwen3_14b_to_32b"),
+              ("8B → 32B (no copies possible)", "qwen3_8b_to_32b"),
+              ("1.7B → 4B (no copies possible)", "qwen3_1.7b_to_4b")]
+    fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.3))
+    for ax, (title, pair) in zip(axes, panels):
+        pr = torch.load(RES / pair / "probe_r2_n500.pt", weights_only=False)
+        g = pr["r2"]["k_content"].float().mean(-1).numpy()
+        im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=0.8, aspect="auto")
+        ax.plot(g.argmax(0), color=C_K1, linewidth=1.2, label="best source layer")
+        ax.set_title(title, fontsize=9.5, color=C_INK, loc="left")
+        ax.set_xlabel("target layer", fontsize=8.5, color=C_REF)
+        ax.tick_params(labelsize=8, colors=C_REF)
+    axes[0].set_ylabel("source layer", fontsize=8.5, color=C_REF)
+    axes[0].legend(fontsize=7.5, loc="upper left", frameon=False)
+    cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.02)
+    cb.set_label("key R² (single source layer, head-averaged)", fontsize=8, color=C_REF)
+    cb.ax.tick_params(labelsize=8, colors=C_REF)
+    fig.suptitle("Same 32B target: sharp bands from the 14B, a smear from the 8B",
+                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
+    save(fig, "fig8_same_target_probe.png")
+
+
+def fig_scale_vs_copies(data):
+    """The 8B -> 32B verdict: same target with and without copied layers (left), and how
+    much of a flat probe the full mapper wins back, on every pair (right)."""
+    by = {d["label"]: d for d in data}
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.3), gridspec_kw={"width_ratios": [1, 1.15]})
+
+    # Left: retention for the two 32B pairs.
+    rows = [("14B → 32B\ncopied layers", by["14B → 32B"]["retention"]),
+            ("8B → 32B\nno copies possible", by["8B → 32B"]["retention"])]
+    for i, (name, r) in enumerate(rows):
+        z, m = r["zero_copy"], r["k8"]
+        a.plot([z, m], [i, i], color=C_GRID, linewidth=3, zorder=1)
+        a.scatter([z], [i], s=60, color=C_ZC, zorder=2, label="zero-copy" if i == 0 else None)
+        a.scatter([m], [i], s=60, color=C_K8, zorder=2, label="mapped, k = 8" if i == 0 else None)
+        a.text(z, i - 0.17, f"{z:.1f}%", ha="center", fontsize=8.5, color=C_INK)
+        a.text(m, i - 0.17, f"{m:.1f}%", ha="center", fontsize=8.5, color=C_INK, fontweight="bold")
+    a.axvline(100, color=C_REF, linewidth=1, linestyle="--")
+    a.text(99.6, 1.42, "standalone 32B", ha="right", fontsize=8, color=C_REF)
+    a.set_yticks([0, 1], [r[0] for r in rows], fontsize=9)
+    a.set_ylim(1.5, -0.5)
+    a.set_xlim(55, 104)
+    a.set_xlabel("HellaSwag retention (%)", fontsize=8.5, color=C_REF)
+    a.set_title("Same 32B target, two sources", loc="left", fontsize=9.5, color=C_INK)
+    a.legend(frameon=False, fontsize=8, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.2))
+
+    # Right: both in-sample, so the gap is the features, not generalisation.
+    order = sorted(data, key=lambda d: np.mean(d["best_src_r2"]))
+    for i, d in enumerate(order):
+        p, m = float(np.mean(d["best_src_r2"])), d["r2"]["k8"]["train_k"]
+        a2 = d["label"] == "8B → 32B"
+        b.plot([p, m], [i, i], color=C_GRID, linewidth=3, zorder=1)
+        b.scatter([p], [i], s=60, color=C_K1, zorder=2, label="best single layer, same head" if i == 0 else None)
+        b.scatter([m], [i], s=60, color=C_K8, zorder=2, label="mapper: 8 layers, all heads" if i == 0 else None)
+        b.text(m + 0.012, i, f"+{m - p:.2f}", va="center", fontsize=8.5, color=C_INK,
+               fontweight="bold" if a2 else "normal")
+    b.set_yticks(range(len(order)), [d["label"] for d in order], fontsize=9)
+    b.set_ylim(len(order) - 0.5, -0.5)
+    b.set_xlim(0.35, 0.86)
+    b.set_xlabel("in-sample key R²", fontsize=8.5, color=C_REF)
+    b.set_title("The flatter the probe, the more the mapper adds", loc="left", fontsize=9.5, color=C_INK)
+    b.legend(frameon=False, fontsize=8, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.2))
+
+    for ax in (a, b):
+        style(ax)
+        ax.yaxis.grid(False)
+        ax.xaxis.grid(True, color=C_GRID, linewidth=0.8)
+    fig.suptitle("Without copied layers the 32B's probe goes flat, but the mapper still keeps 94.5%",
+                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.02)
+    fig.tight_layout()
+    save(fig, "fig10_scale_vs_copies.png")
+
+
 def main():
     data = [load_pair(p) for p in PAIRS]
+    fig_scale_vs_copies(data)
     fig_speedup()
     fig_lineage()
+    fig_same_target()
     fig_retention(data)
     fig_alignment(data)
     fig_heatmaps(data)
