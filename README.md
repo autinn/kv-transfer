@@ -25,7 +25,7 @@ uses the same recipe: 500 FineWeb-Edu sequences of 1,024 tokens, all-heads featu
 | 0.6B → 1.7B | 28 → 28 | 1,024 → 2,048 | 56.1% | 89.3% | **92.2%** | 0.710 |
 | 1.7B → 4B | 28 → 36 | 2,048 → 2,560 | 38.4% | 80.0% | **92.3%** | 0.707 |
 | 4B → 8B | 36 → 36 | 2,560 → 4,096 | 91.8% | 92.9% | **95.5%** | 0.752 |
-| 14B → 32B | 40 → 64 | 5,120 → 5,120 | 68.4% | not run | **97.8%** | 0.730 |
+| 14B → 32B | 40 → 64 | 5,120 → 5,120 | 68.4% | 95.0% | **97.8%** | 0.730 |
 | 8B → 32B | 36 → 64 | 4,096 → 5,120 | 63.9% | 81.4% | **94.5%** | 0.685 |
 
 - **k** is how many small-model layers feed each large-model layer.
@@ -41,8 +41,11 @@ What the pairs show:
 1. **The method replicates.** On 14B → 32B, k = 8 scores 80.93 acc_norm; the paper reports
    80.70.
 2. **It works below 3B.** Both small pairs keep about 92%.
-3. **When both models have the same depth, one source layer does nearly all the work.** Going
-   from k = 1 to k = 8 adds about 2 points. When depth changes (1.7B → 4B), it adds 8.4.
+3. **When each large-model layer has a partner, one source layer does nearly all the work.**
+   Same depth (0.6B → 1.7B, 4B → 8B) or shared layers (14B → 32B) give each layer a partner,
+   and going from k = 1 to k = 8 adds only 2.6–2.9 retention points. Without a partner
+   (1.7B → 4B, 8B → 32B) it adds 12–13. Our 14B → 32B k = 1 (all heads) keeps 95.0%; the
+   paper's k = 1 figure for this pair is 44.81 acc_norm (about 54%).
 4. **14B → 32B gets a head start from shared weights.** The 32B's `k_proj` weights show
    that it reuses the 14B's layers: layers 0–31 match 14B layers 0–31, and 32–63 match
    14B layers 8–39 (Fig 7).
