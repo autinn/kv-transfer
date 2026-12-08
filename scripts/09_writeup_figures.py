@@ -125,8 +125,8 @@ def save(fig, name):
 
 
 # House style for the blog figures (Figs 2-5): drawn at the Google Doc's text width
-# (6.3 in) so text lands at its true size, Helvetica Neue, thin axes, no titles.
-HOUSE = {"font.family": ["Helvetica Neue", "Arial Unicode MS", "DejaVu Sans"], "font.size": 8,
+# (6.3 in) so text lands at its true size, Arial (has its own → glyph), thin axes, no titles.
+HOUSE = {"font.family": ["Arial", "DejaVu Sans"], "font.size": 8,
          "axes.labelsize": 9, "axes.titlesize": 9, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5,
          "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
          "xtick.major.size": 2.5, "ytick.major.size": 2.5, "axes.edgecolor": "#6b6b6b",
@@ -464,68 +464,89 @@ def fig_scale_vs_copies(data):
 PAIR_COLOURS = ["#6a4ce2", "#f2a600", "#ee7fac", "#008a17", "#ec4647"]  # validated; avoids the config colours
 
 
-def fig_partner():
-    """Fig 5: (a, b) one target layer scored against every source layer, for a pair with a clear
-    partner and one without; (c) how far the best source layer leads the second best (left)
-    against the retention gained from k = 1 to k = 8 (right)."""
-    data = {d["label"]: d for d in (load_pair(p) for p in PAIRS)}
-    grids = {p["label"]: torch.load(RES / p["probe"], weights_only=False)["r2"]["k_content"]
-             .float().mean(-1).numpy() for p in PAIRS}
-    col = lambda lab: C_BOTH if DIFFERS[lab] == "depth and width" else C_ONE
+def _partner_grids():
+    return {p["label"]: torch.load(RES / p["probe"], weights_only=False)["r2"]["k_content"]
+            .float().mean(-1).numpy() for p in PAIRS}
+
+
+def _partner_colour(lab):
+    return C_BOTH if DIFFERS[lab] == "depth and width" else C_ONE
+
+
+def _layer_panel(ax, grids, lab, t, title, annotate):
+    """Key R² of every source layer for one target layer; filled dot = best, open = second best."""
+    v = grids[lab][:, t]
+    o = np.argsort(v)[::-1]
+    c = _partner_colour(lab)
+    ax.yaxis.grid(True, color=H_GRID, lw=0.6)
+    ax.set_axisbelow(True)
+    ax.plot(np.arange(len(v)), v, color=c, lw=1.6)
+    ax.scatter(o[0], v[o[0]], s=30, color=c, zorder=3, edgecolor="white", lw=0.8)
+    ax.scatter(o[1], v[o[1]], s=30, facecolor="white", edgecolor=c, lw=1.2, zorder=3)
+    ax.set_title(title, loc="left", fontsize=9)
+    tgt = lab.split("→ ")[1]
+    ax.text(0.99, 0.05, f"target: {tgt} layer {t}", transform=ax.transAxes, ha="right",
+            fontsize=7.5, color=H_SUB)
+    if annotate:
+        # the second-best label goes on the side away from the best so the two never collide
+        left = o[1] < o[0]
+        ax.annotate("best", (o[0], v[o[0]]), xytext=(6, 5), textcoords="offset points",
+                    fontsize=7.5, color=H_MUTED)
+        ax.annotate("second best", (o[1], v[o[1]]), xytext=(-6 if left else 6, 5),
+                    textcoords="offset points", ha="right" if left else "left", fontsize=7.5,
+                    color=H_MUTED)
+    ax.set_xlim(-0.5, len(v) - 0.5)
+    ax.set_ylim(0, 0.72)
+    ax.set_xticks([0, 10, 20, 30])
+    ax.set_xlabel("source layer")
+    ax.set_ylabel("key R²")
+
+
+def fig_partner_example():
+    """Fig 5: a pair with a clear partner. One 8B target layer scored against every 4B layer."""
+    grids = _partner_grids()
     with plt.rc_context(HOUSE):
-        fig = plt.figure(figsize=(6.3, 4.3))
-        gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.05], hspace=0.62, wspace=0.12)
-        axa = fig.add_subplot(gs[0, 0])
-        axb = fig.add_subplot(gs[0, 1], sharey=axa)
-        axc = fig.add_subplot(gs[1, :])
-        for ax, (lab, t, tag) in zip((axa, axb), [("4B → 8B", 18, "a"), ("8B → 32B", 32, "b")]):
-            v = grids[lab][:, t]
-            o = np.argsort(v)[::-1]
-            c = col(lab)
-            ax.yaxis.grid(True, color=H_GRID, lw=0.6)
-            ax.set_axisbelow(True)
-            ax.plot(np.arange(len(v)), v, color=c, lw=1.4)
-            ax.scatter(o[0], v[o[0]], s=22, color=c, zorder=3, edgecolor="white", lw=0.8)
-            ax.scatter(o[1], v[o[1]], s=22, facecolor="white", edgecolor=c, lw=1.1, zorder=3)
-            ax.set_title(f"{tag}   {lab}  ·  {DIFFERS[lab]}", loc="left", fontsize=8.5)
-            tgt = lab.split("→ ")[1]
-            ax.text(0.98, 0.04, f"target: {tgt} layer {t}", transform=ax.transAxes, ha="right",
-                    fontsize=7, color=H_SUB)
-            ax.set_xlim(-0.5, 35.5)
-            ax.set_ylim(0, 0.72)
-            ax.set_xticks([0, 10, 20, 30])
-            ax.tick_params(labelsize=7.5)
-            ax.set_xlabel("source layer", fontsize=8)
-        axa.set_ylabel("key R²", fontsize=8)
-        plt.setp(axb.get_yticklabels(), visible=False)
-        axa.text(18.8, 0.655, "best", fontsize=7, color=H_MUTED, va="center")
-        axa.text(21.8, 0.465, "second best", fontsize=7, color=H_MUTED, va="center")
+        fig, ax = plt.subplots(figsize=(6.3, 2.2))
+        _layer_panel(ax, grids, "4B → 8B", 18, f"4B → 8B  ·  {DIFFERS['4B → 8B']}", True)
+        save_house(fig, "fig11a_partner_example.png")
+
+
+def fig_partner():
+    """Fig 6: (a) a pair with no partner, one 32B target layer scored against every 8B layer;
+    (b) for every pair, how far the best source layer leads the second best (left) against the
+    retention gained from k = 1 to k = 8 (right)."""
+    data = {d["label"]: d for d in (load_pair(p) for p in PAIRS)}
+    grids = _partner_grids()
+    with plt.rc_context(HOUSE):
+        fig = plt.figure(figsize=(6.3, 4.6))
+        gs = fig.add_gridspec(2, 1, height_ratios=[1, 1.25], hspace=0.55)
+        axa, axc = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
+        _layer_panel(axa, grids, "8B → 32B", 32, f"a   8B → 32B  ·  {DIFFERS['8B → 32B']}", True)
         scale, mid = 50, 4.0  # R² gap (0-0.2) drawn at 50x so both halves share one axis
         for i, lab in enumerate(ORDER):
-            g = grids[lab]
-            top2 = np.sort(g, 0)[-2:]
+            top2 = np.sort(grids[lab], 0)[-2:]
             gap = float((top2[1] - top2[0]).mean())
             r = data[lab]["retention"]
             gain = round(r["k8"], 1) - round(r["k1"], 1)  # matches the rounded Fig 2 labels
-            y, c = -i, col(lab)
+            y, c = -i, _partner_colour(lab)
             axc.barh(y, -gap * scale, left=-mid, height=0.56, color=c)
-            axc.text(-mid - gap * scale - 0.25, y, f"{gap:.2f}", ha="right", va="center", fontsize=7)
+            axc.text(-mid - gap * scale - 0.25, y, f"{gap:.2f}", ha="right", va="center", fontsize=8)
             axc.barh(y, gain, left=mid, height=0.56, color=c)
-            axc.text(mid + gain + 0.25, y, f"+{gain:.1f}", ha="left", va="center", fontsize=7)
-            axc.text(0, y + 0.13, lab, ha="center", va="center", fontsize=7.5)
-            axc.text(0, y - 0.22, DIFFERS[lab], ha="center", va="center", fontsize=6.5, color=H_SUB)
+            axc.text(mid + gain + 0.25, y, f"+{gain:.1f}", ha="left", va="center", fontsize=8)
+            axc.text(0, y + 0.14, lab, ha="center", va="center", fontsize=8.5)
+            axc.text(0, y - 0.24, DIFFERS[lab], ha="center", va="center", fontsize=7, color=H_SUB)
         for sp in ("left", "bottom"):
             axc.spines[sp].set_visible(False)
         axc.set_yticks([])
         axc.set_xticks([])
         axc.set_xlim(-mid - 0.24 * scale, mid + 15.5)
         axc.set_ylim(-4.5, 0.95)
-        axc.text(-mid, 0.75, "best minus second-best key R²", ha="right", va="center", fontsize=7.5,
+        axc.text(-mid, 0.78, "best minus second-best key R²", ha="right", va="center", fontsize=8,
                  color=H_MUTED)
-        axc.text(mid, 0.75, "retention gain, k = 1 to k = 8 (points)", ha="left", va="center",
-                 fontsize=7.5, color=H_MUTED)
-        axc.set_title("c", loc="left", fontsize=8.5)
-        save_house(fig, "fig11_partner.png")
+        axc.text(mid, 0.78, "retention gain, k = 1 to k = 8 (points)", ha="left", va="center",
+                 fontsize=8, color=H_MUTED)
+        axc.set_title("b", loc="left", fontsize=9)
+        save_house(fig, "fig11b_partner_summary.png")
 
 
 def main():
@@ -539,6 +560,7 @@ def main():
     fig_heatmaps(data)
     fig_heads(data)
     fig_heldout(data)
+    fig_partner_example()
     fig_partner()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "writeup_data.json").write_text(json.dumps(data))
