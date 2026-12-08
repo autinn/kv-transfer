@@ -545,6 +545,66 @@ def fig_partner():
         save_house(fig, "fig11b_partner_summary.png")
 
 
+def fig_mapper_gain(data):
+    """Blog Fig 8: in-sample key R² of the best single source layer (k = 1 probe, same head) against
+    the full k = 8, all-heads mapper, for every pair. Both are in-sample, so the gap is the features."""
+    by = {d["label"]: d for d in data}
+    with plt.rc_context(HOUSE):
+        fig, ax = plt.subplots(figsize=(6.3, 2.5))
+        ax.xaxis.grid(True, color=H_GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        for i, lab in enumerate(ORDER):
+            d = by[lab]
+            p, m = float(np.mean(d["best_src_r2"])), d["r2"]["k8"]["train_k"]
+            ax.plot([p, m], [i, i], color="#dcdcdc", lw=2.5, zorder=1)
+            ax.scatter([p], [i], s=42, color=C_K1, zorder=2, edgecolor="white", lw=0.8,
+                       label="best single source layer (k = 1)" if i == 0 else None)
+            ax.scatter([m], [i], s=42, color=C_K8, zorder=2, edgecolor="white", lw=0.8,
+                       label="mapper: 8 layers, all heads (k = 8)" if i == 0 else None)
+            ax.text(m + 0.012, i, f"+{m - p:.2f}", va="center", fontsize=8)
+        ax.set_yticks(range(len(ORDER)), [f"{l}\n{DIFFERS[l]}" for l in ORDER])
+        for t in ax.get_yticklabels():
+            t.set_linespacing(1.3)
+        ax.tick_params(axis="y", length=0)
+        ax.set_ylim(len(ORDER) - 0.5, -0.5)
+        ax.set_xlim(0.35, 0.86)
+        ax.set_xlabel("in-sample key R²")
+        ax.spines["left"].set_visible(False)
+        ax.legend(frameon=False, fontsize=7.5, loc="lower center", ncol=2, bbox_to_anchor=(0.45, 1.0),
+                  handletextpad=0.3)
+        save_house(fig, "fig12_mapper_gain.png")
+
+
+def fig_heads_house(data):
+    """Blog Fig 9: HellaSwag retention with same-head features against all-heads features. Same-head
+    runs exist for 0.6B -> 1.7B (k = 1 and k = 8) and 14B -> 32B (k = 8) only."""
+    s, b = data[0]["hellaswag"], data[3]["hellaswag"]
+    rows = [("0.6B → 1.7B, k = 1", s["k1_samehead"], s["k1"], s["standalone"]),
+            ("0.6B → 1.7B, k = 8", s["k8_samehead"], s["k8"], s["standalone"]),
+            ("14B → 32B, k = 8", b["k8_samehead"], b["k8"], b["standalone"])]
+    with plt.rc_context(HOUSE):
+        fig, ax = plt.subplots(figsize=(6.3, 1.8))
+        ax.xaxis.grid(True, color=H_GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        for i, (name, same, allh, sa) in enumerate(rows):
+            a, c = 100 * same / sa, 100 * allh / sa
+            ax.plot([a, c], [i, i], color="#dcdcdc", lw=2.5, zorder=1)
+            ax.scatter([a], [i], s=42, color="#9a9a9a", zorder=2, edgecolor="white", lw=0.8,
+                       label="same-numbered head only" if i == 0 else None)
+            ax.scatter([c], [i], s=42, color=C_K8, zorder=2, edgecolor="white", lw=0.8,
+                       label="all 8 heads" if i == 0 else None)
+            ax.text(c + 0.4, i, f"{c:.1f}%  (+{c - a:.1f})", va="center", fontsize=8)
+        ax.set_yticks(range(len(rows)), [r[0] for r in rows])
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+        ax.set_ylim(len(rows) - 0.5, -0.5)
+        ax.set_xlim(79, 103)
+        ax.set_xlabel("HellaSwag retention (%)")
+        ax.legend(frameon=False, fontsize=7.5, loc="lower center", ncol=2, bbox_to_anchor=(0.45, 1.0),
+                  handletextpad=0.3)
+        save_house(fig, "fig13_heads.png")
+
+
 def main():
     data = [load_pair(p) for p in PAIRS]
     fig_scale_vs_copies(data)
@@ -558,6 +618,8 @@ def main():
     fig_heldout(data)
     fig_partner_example()
     fig_partner()
+    fig_mapper_gain(data)
+    fig_heads_house(data)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "writeup_data.json").write_text(json.dumps(data))
     print("wrote", OUT / "writeup_data.json")
