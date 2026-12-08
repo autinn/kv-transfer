@@ -58,11 +58,9 @@ stores and `output_dir` are shared with the originals. Store fingerprints cover 
 token ids, stride and store dtype, not `chunk`, so an existing store is reused.
 
 - `configs/qwen3_0.6b_to_1.7b.a10.yaml`: the full small pair
-- `configs/smoke_0.6b_to_1.7b.a10.yaml`: the Step 3 smoke run
 
 ```bash
-C=configs/smoke_0.6b_to_1.7b.a10.yaml
-CONFIG=configs/qwen3_0.6b_to_1.7b.a10.yaml N_SEQS=500 KS="1 2 4 8 12 16" bash scripts/run_all.sh
+bash scripts/run_pair.sh configs/qwen3_0.6b_to_1.7b.a10.yaml
 ```
 
 | key | M1 base | A10 | why (measured on the A10 unless noted) |
