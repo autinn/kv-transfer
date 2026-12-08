@@ -474,12 +474,15 @@ def _partner_colour(lab):
 
 
 def fig_partner_example():
-    """Fig 5: one target layer scored against every source layer, for a pair with a clear partner
-    (4B -> 8B, 8B layer 18) and one without (8B -> 32B, 32B layer 32). Both sources have 36 layers,
+    """Fig 5: one target layer scored against every source layer, for a pair where one source layer
+    stands out (4B -> 8B, 8B layer 21) and one where none does (8B -> 32B, 32B layer 21). Both sources have 36 layers,
     so the two lines share one axis. Filled dot = best source layer, open dot = second best."""
     from matplotlib.lines import Line2D
     grids = _partner_grids()
-    examples = [("4B → 8B", 18, (19.2, 0.64)), ("8B → 32B", 32, (26.5, 0.5))]
+    # One target layer per pair whose best-minus-second-best gap is the pair's median
+    # (8B layer 21: 0.199 vs median 0.198; 32B layer 21: 0.0067 vs median 0.0067), so neither
+    # example is an extreme case.
+    examples = [("4B → 8B", 21, (22.3, 0.67)), ("8B → 32B", 21, (3.0, 0.57))]
     with plt.rc_context(HOUSE):
         fig, ax = plt.subplots(figsize=(6.3, 2.4))
         ax.yaxis.grid(True, color=H_GRID, lw=0.6)
