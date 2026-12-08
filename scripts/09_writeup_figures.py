@@ -473,55 +473,47 @@ def _partner_colour(lab):
     return C_BOTH if DIFFERS[lab] == "depth and width" else C_ONE
 
 
-def _layer_panel(ax, grids, lab, t, title, annotate):
-    """Key R² of every source layer for one target layer; filled dot = best, open = second best."""
-    v = grids[lab][:, t]
-    o = np.argsort(v)[::-1]
-    c = _partner_colour(lab)
-    ax.yaxis.grid(True, color=H_GRID, lw=0.6)
-    ax.set_axisbelow(True)
-    ax.plot(np.arange(len(v)), v, color=c, lw=1.6)
-    ax.scatter(o[0], v[o[0]], s=30, color=c, zorder=3, edgecolor="white", lw=0.8)
-    ax.scatter(o[1], v[o[1]], s=30, facecolor="white", edgecolor=c, lw=1.2, zorder=3)
-    ax.set_title(title, loc="left", fontsize=9)
-    tgt = lab.split("→ ")[1]
-    ax.text(0.99, 0.05, f"target: {tgt} layer {t}", transform=ax.transAxes, ha="right",
-            fontsize=7.5, color=H_SUB)
-    if annotate:
-        # the second-best label goes on the side away from the best so the two never collide
-        left = o[1] < o[0]
-        ax.annotate("best", (o[0], v[o[0]]), xytext=(6, 5), textcoords="offset points",
-                    fontsize=7.5, color=H_MUTED)
-        ax.annotate("second best", (o[1], v[o[1]]), xytext=(-6 if left else 6, 5),
-                    textcoords="offset points", ha="right" if left else "left", fontsize=7.5,
-                    color=H_MUTED)
-    ax.set_xlim(-0.5, len(v) - 0.5)
-    ax.set_ylim(0, 0.72)
-    ax.set_xticks([0, 10, 20, 30])
-    ax.set_xlabel("source layer")
-    ax.set_ylabel("key R²")
-
-
 def fig_partner_example():
-    """Fig 5: a pair with a clear partner. One 8B target layer scored against every 4B layer."""
+    """Fig 5: one target layer scored against every source layer, for a pair with a clear partner
+    (4B -> 8B, 8B layer 18) and one without (8B -> 32B, 32B layer 32). Both sources have 36 layers,
+    so the two lines share one axis. Filled dot = best source layer, open dot = second best."""
+    from matplotlib.lines import Line2D
     grids = _partner_grids()
+    examples = [("4B → 8B", 18, (19.2, 0.64)), ("8B → 32B", 32, (26.5, 0.5))]
     with plt.rc_context(HOUSE):
-        fig, ax = plt.subplots(figsize=(6.3, 2.2))
-        _layer_panel(ax, grids, "4B → 8B", 18, f"4B → 8B  ·  {DIFFERS['4B → 8B']}", True)
+        fig, ax = plt.subplots(figsize=(6.3, 2.4))
+        ax.yaxis.grid(True, color=H_GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        for lab, t, xy in examples:
+            v = grids[lab][:, t]
+            o = np.argsort(v)[::-1]
+            c = _partner_colour(lab)
+            ax.plot(np.arange(len(v)), v, color=c, lw=1.6)
+            ax.scatter(o[0], v[o[0]], s=30, color=c, zorder=3, edgecolor="white", lw=0.8)
+            ax.scatter(o[1], v[o[1]], s=30, facecolor="white", edgecolor=c, lw=1.2, zorder=3)
+            tgt = lab.split("→ ")[1]
+            ax.text(*xy, f"{lab}  ·  {DIFFERS[lab]}\ntarget: {tgt} layer {t}", color=c, fontsize=7.5,
+                    va="top", ha="left", linespacing=1.4)
+        ax.legend(handles=[Line2D([], [], marker="o", ls="", color="#555", markersize=5.5,
+                                  label="best source layer"),
+                           Line2D([], [], marker="o", ls="", markerfacecolor="white",
+                                  markeredgecolor="#555", markersize=5.5, label="second best")],
+                  frameon=False, fontsize=7.5, loc="upper left", ncol=2, handletextpad=0.2)
+        ax.set_xlim(-0.5, 35.5)
+        ax.set_ylim(0, 0.72)
+        ax.set_xticks([0, 10, 20, 30])
+        ax.set_xlabel("source layer")
+        ax.set_ylabel("key R²")
         save_house(fig, "fig11a_partner_example.png")
 
 
 def fig_partner():
-    """Fig 6: (a) a pair with no partner, one 32B target layer scored against every 8B layer;
-    (b) for every pair, how far the best source layer leads the second best (left) against the
-    retention gained from k = 1 to k = 8 (right)."""
+    """Fig 6: for every pair, how far the best source layer leads the second best (left) against
+    the retention gained from k = 1 to k = 8 (right)."""
     data = {d["label"]: d for d in (load_pair(p) for p in PAIRS)}
     grids = _partner_grids()
     with plt.rc_context(HOUSE):
-        fig = plt.figure(figsize=(6.3, 4.6))
-        gs = fig.add_gridspec(2, 1, height_ratios=[1, 1.25], hspace=0.55)
-        axa, axc = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
-        _layer_panel(axa, grids, "8B → 32B", 32, f"a   8B → 32B  ·  {DIFFERS['8B → 32B']}", True)
+        fig, axc = plt.subplots(figsize=(6.3, 2.5))
         scale, mid = 50, 4.0  # R² gap (0-0.2) drawn at 50x so both halves share one axis
         for i, lab in enumerate(ORDER):
             top2 = np.sort(grids[lab], 0)[-2:]
@@ -545,7 +537,6 @@ def fig_partner():
                  color=H_MUTED)
         axc.text(mid, 0.78, "retention gain, k = 1 to k = 8 (points)", ha="left", va="center",
                  fontsize=8, color=H_MUTED)
-        axc.set_title("b", loc="left", fontsize=9)
         save_house(fig, "fig11b_partner_summary.png")
 
 
