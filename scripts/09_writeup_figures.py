@@ -124,81 +124,115 @@ def save(fig, name):
     print("wrote", OUT / name)
 
 
+# House style for the blog figures (Figs 2-5): drawn at the Google Doc's text width
+# (6.3 in) so text lands at its true size, Helvetica Neue, thin axes, no titles.
+HOUSE = {"font.family": ["Helvetica Neue", "Arial Unicode MS", "DejaVu Sans"], "font.size": 8,
+         "axes.labelsize": 9, "axes.titlesize": 9, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5,
+         "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+         "xtick.major.size": 2.5, "ytick.major.size": 2.5, "axes.edgecolor": "#6b6b6b",
+         "xtick.color": "#4a4a4a", "ytick.color": "#4a4a4a", "axes.labelcolor": "#2b2b2b",
+         "text.color": "#1a1a1a", "axes.spines.top": False, "axes.spines.right": False}
+H_GRID, H_MUTED, H_SUB = "#ebebeb", "#4a4a4a", "#7a7a7a"
+# Pairs grouped by what differs, matching Table 2 and the order the text discusses them.
+ORDER = ["0.6B → 1.7B", "4B → 8B", "14B → 32B", "1.7B → 4B", "8B → 32B"]
+DIFFERS = {"0.6B → 1.7B": "width only", "4B → 8B": "width only", "14B → 32B": "depth only",
+           "1.7B → 4B": "depth and width", "8B → 32B": "depth and width"}
+C_ONE, C_BOTH = "#5b47d6", "#e39a00"  # one dimension differs / both differ
+
+
+def ordered(data):
+    return sorted(data, key=lambda d: ORDER.index(d["label"]))
+
+
+def save_house(fig, name):
+    OUT.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT / name, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    print("wrote", OUT / name)
+
+
 def fig_retention(data):
-    """Retention per pair as a dot strip: direct copy -> k = 1 (where scored) -> k = 8."""
-    fig, ax = plt.subplots(figsize=(8.8, 3.6))
-    style(ax)
-    ax.yaxis.grid(False)
-    ax.xaxis.grid(True, color=C_GRID, linewidth=0.8)
-    for i, d in enumerate(data):
-        r = d["retention"]
-        z, k1, k8 = r["zero_copy"], r.get("k1"), r["k8"]
-        ax.plot([min(z, k8), max(z, k8)], [i, i], color=C_GRID, linewidth=3, zorder=1)
-        ax.scatter([z], [i], s=64, color=C_ZC, edgecolor="white", linewidth=1.5, zorder=3,
-                   label="direct copy (no mapping)" if i == 0 else None)
-        ax.text(z, i - 0.24, f"{z:.1f}", ha="center", fontsize=8, color=C_REF)
-        if k1 is not None:
-            ax.scatter([k1], [i], s=64, color=C_K1, edgecolor="white", linewidth=1.5, zorder=4,
-                       label="mapped, k = 1" if i == 0 else None)
-            ax.text(k1, i + 0.36, f"{k1:.1f}", ha="center", fontsize=8, color=C_REF)
-        ax.scatter([k8], [i], s=64, color=C_K8, edgecolor="white", linewidth=1.5, zorder=5,
-                   label="mapped, k = 8" if i == 0 else None)
-        ax.text(k8 + 1.2, i, f"{k8:.1f}", ha="left", va="center", fontsize=8.5, color=C_INK,
-                fontweight="bold")
-        if k1 is None:
-            ax.text(z + 1.5, i + 0.36, "k = 1 not scored", ha="left", fontsize=7.5, color=C_MUTED)
-    ax.axvline(100, color=C_REF, linewidth=1, linestyle="--", zorder=1)
-    ax.text(99.6, -0.5, "large model on its own = 100%", ha="right", va="bottom", fontsize=8,
-            color=C_REF)
-    ax.set_yticks(range(len(data)), [f"{d['label']}  ({d['change']})" for d in data], fontsize=9)
-    ax.set_ylim(len(data) - 0.4, -0.8)
-    ax.set_xlim(30, 104)
-    ax.set_xlabel("HellaSwag retention (%)", color=C_REF, fontsize=9)
-    ax.set_title("Accuracy kept when the big model reads a transferred cache",
-                 loc="left", fontsize=11, color=C_INK)
-    ax.legend(frameon=False, fontsize=8.5, loc="upper center", ncol=3, bbox_to_anchor=(0.45, -0.17))
-    save(fig, "fig1_retention.png")
+    """Fig 2: retention per pair, direct copy -> k = 1 -> k = 8, values labelled in place."""
+    from matplotlib.lines import Line2D
+    with plt.rc_context(HOUSE | {"axes.spines.left": False}):
+        fig, ax = plt.subplots(figsize=(6.3, 4.2))
+        ax.xaxis.grid(True, color=H_GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        ax.axvline(100, color="#7a7a7a", lw=0.9, ls=(0, (2, 2)), zorder=0)
+        ax.text(99.6, -4.5, "large model alone", ha="right", va="bottom", fontsize=7.5, color=H_SUB)
+        for i, d in enumerate(ordered(data)):
+            y, r = -i, d["retention"]
+            z, k1, k8 = r["zero_copy"], r["k1"], r["k8"]
+            ax.plot([z, k8], [y, y], color="#d9d9d9", lw=3.2, solid_capstyle="round", zorder=1)
+            for v, c, zo in [(z, C_ZC, 2), (k1, C_K1, 3), (k8, C_K8, 4)]:
+                ax.scatter(v, y, s=80, color=c, edgecolor="white", lw=1, zorder=zo)
+            # fixed slots so close dots never collide: copy above, k = 1 below, k = 8 right
+            ax.text(z, y + 0.26, f"{z:.1f}", ha="center", va="bottom", fontsize=8.5, color=H_MUTED)
+            ax.text(k1, y - 0.26, f"{k1:.1f}", ha="center", va="top", fontsize=8.5, color=H_MUTED)
+            ax.text(k8 + 1.3, y, f"{k8:.1f}", ha="left", va="center", fontsize=9.5, fontweight="bold",
+                    bbox=dict(facecolor="white", edgecolor="none", pad=0.6))
+            ax.text(28.5, y + 0.1, d["label"], ha="right", va="center", fontsize=9)
+            ax.text(28.5, y - 0.22, DIFFERS[d["label"]], ha="right", va="center", fontsize=7.5,
+                    color=H_SUB)
+        ax.legend(handles=[Line2D([], [], marker="o", ls="", color=c, markersize=7, label=t)
+                           for c, t in [(C_ZC, "direct copy"), (C_K1, "k = 1"), (C_K8, "k = 8")]],
+                  frameon=False, fontsize=9, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+                  handletextpad=0.2, columnspacing=1.4)
+        ax.set_yticks([])
+        ax.set_xlim(32, 104)
+        ax.set_ylim(-4.6, 0.8)
+        ax.set_xticks(range(40, 101, 10))
+        ax.set_xlabel("HellaSwag retention (% of the large model's own accuracy)")
+        save_house(fig, "fig1_retention.png")
 
 
 def fig_alignment(data):
-    fig, axes = plt.subplots(1, len(data), figsize=(2.6 * len(data), 2.9))
-    for ax, d in zip(axes, data):
-        style(ax)
-        ax.yaxis.grid(False)
-        Ls, Lt = d["Ls"], d["Lt"]
-        t = np.arange(Lt)
-        ax.plot(t, t * (Ls - 1) / (Lt - 1), color=C_MUTED, linestyle="--", linewidth=1.2,
-                label="proportional")
-        ax.plot(t, d["best_src"], color=C_K8, linewidth=2, marker="o", markersize=2.8,
-                label="best source (probe)")
-        ax.set_title(f"{d['label']}  ({Ls}→{Lt} layers)", fontsize=9.5, color=C_INK, loc="left")
-        ax.set_xlabel("target layer", fontsize=8.5, color=C_REF)
-        ax.set_xlim(-1, Lt)
-        ax.set_ylim(-1, Ls)
-    axes[0].set_ylabel("best source layer", fontsize=8.5, color=C_REF)
-    axes[0].legend(frameon=False, fontsize=7.5, loc="upper left")
-    fig.suptitle("Which small-model layer best predicts each big-model layer",
-                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.04)
-    fig.tight_layout()
-    save(fig, "fig2_alignment.png")
+    """Fig 4: for each target layer, the best source layer in the probe (darkest cell per column)."""
+    from matplotlib.lines import Line2D
+    with plt.rc_context(HOUSE):
+        data = ordered(data)
+        fig, axes = plt.subplots(1, len(data), figsize=(6.3, 1.95))
+        for ax, d in zip(axes, data):
+            Ls, Lt = d["Ls"], d["Lt"]
+            t = np.arange(Lt)
+            ax.plot(t, t * (Ls - 1) / (Lt - 1), color="#9a9a9a", ls=(0, (3, 2)), lw=0.9)
+            ax.plot(t, d["best_src"], color=C_K8, lw=1.3)
+            ax.set_title(d["label"], loc="left", fontsize=8.5, pad=13)
+            ax.text(0, 1.04, DIFFERS[d["label"]], transform=ax.transAxes, fontsize=7, color=H_SUB)
+            ax.set_xlim(-1, Lt)
+            ax.set_ylim(-1, Ls)
+            ax.tick_params(labelsize=7)
+            ax.set_xlabel("target layer", fontsize=7.5)
+        axes[0].set_ylabel("best source layer", fontsize=7.5)
+        fig.legend(handles=[Line2D([], [], color=C_K8, lw=1.3, label="best source layer"),
+                            Line2D([], [], color="#9a9a9a", ls=(0, (3, 2)), lw=0.9,
+                                   label="proportional mapping")],
+                   frameon=False, fontsize=8, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 0.98))
+        fig.tight_layout(w_pad=0.6)
+        save_house(fig, "fig2_alignment.png")
 
 
 def fig_heatmaps(data):
-    have = [d for d in data if d["probe_k"] is not None]
-    fig, axes = plt.subplots(1, len(have), figsize=(2.9 * len(have), 3.1))
-    for ax, d in zip(axes, have):
-        g = np.array(d["probe_k"])
-        im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=0.8, aspect="auto")
-        ax.set_title(d["label"], fontsize=9.5, color=C_INK, loc="left")
-        ax.set_xlabel("target layer", fontsize=8.5, color=C_REF)
-        ax.tick_params(labelsize=8, colors=C_REF)
-    axes[0].set_ylabel("source layer", fontsize=8.5, color=C_REF)
-    cb = fig.colorbar(im, ax=axes, fraction=0.025, pad=0.02)
-    cb.set_label("key R² (single source layer, head-averaged)", fontsize=8, color=C_REF)
-    cb.ax.tick_params(labelsize=8, colors=C_REF)
-    fig.suptitle("Linear-structure probe: how well each source layer predicts each target layer",
-                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
-    save(fig, "fig3_probe_heatmaps.png")
+    """Fig 3: key R² of every (source layer, target layer) single-layer ridge fit."""
+    with plt.rc_context(HOUSE | {"axes.spines.top": True, "axes.spines.right": True}):
+        have = [d for d in ordered(data) if d["probe_k"] is not None]
+        fig, axes = plt.subplots(1, len(have), figsize=(6.3, 1.95))
+        for ax, d in zip(axes, have):
+            im = ax.imshow(np.array(d["probe_k"]), origin="lower", cmap="Blues", vmin=0, vmax=0.8,
+                           aspect="auto", interpolation="nearest")
+            ax.set_title(d["label"], loc="left", fontsize=8.5, pad=13)
+            ax.text(0, 1.04, DIFFERS[d["label"]], transform=ax.transAxes, fontsize=7, color=H_SUB)
+            ax.tick_params(labelsize=7)
+            ax.set_xlabel("target layer", fontsize=7.5)
+            for sp in ax.spines.values():
+                sp.set_linewidth(0.5)
+        axes[0].set_ylabel("source layer", fontsize=7.5)
+        fig.tight_layout(w_pad=0.6)
+        cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.015)
+        cb.set_label("key R²", fontsize=7.5)
+        cb.ax.tick_params(labelsize=7)
+        cb.outline.set_linewidth(0.5)
+        save_house(fig, "fig3_probe_heatmaps.png")
 
 
 def fig_heads(data):
@@ -431,44 +465,67 @@ PAIR_COLOURS = ["#6a4ce2", "#f2a600", "#ee7fac", "#008a17", "#ec4647"]  # valida
 
 
 def fig_partner():
-    """Does each target layer have one clear partner layer in the small model?
-    Left: best single-source key R² at every target depth. Right: how far ahead the best
-    source layer is of the runner-up; a near-zero gap is why the Fig 4 line wiggles."""
-    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1.5, 1]})
-    style(a)
-    style(b)
-    rows = []
-    for p, col in zip(PAIRS, PAIR_COLOURS):
-        pr = torch.load(RES / p["probe"], weights_only=False)
-        g = pr["r2"]["k_content"].float().mean(-1).numpy()      # [source, target]
-        top2 = np.sort(g, 0)[-2:]
-        best, gap = top2[1], top2[1] - top2[0]
-        depth = np.linspace(0, 1, g.shape[1])
-        a.plot(depth, best, color=col, linewidth=2,
-               label=f"{p['label']}  ({p['change']})")
-        rows.append((p["label"], p["change"], float(gap.mean()), col))
-    a.set_xlabel("target layer (fraction of depth)", fontsize=8.5, color=C_REF)
-    a.set_ylabel("best single-layer key R²", fontsize=8.5, color=C_REF)
-    a.set_ylim(0, 0.85)
-    a.set_title("How well the single best source layer predicts each target layer",
-                loc="left", fontsize=9.5, color=C_INK)
-    a.legend(frameon=False, fontsize=7.5, loc="upper center", ncol=3, bbox_to_anchor=(0.5, -0.2))
-
-    rows.sort(key=lambda r: r[2])
-    for i, (lab, ch, gap, col) in enumerate(rows):
-        b.barh(i, gap, height=0.6, color=col, zorder=2)
-        b.text(gap + 0.004, i, f"{gap:.3f}", va="center", fontsize=8.5, color=C_INK)
-    b.set_yticks(range(len(rows)), [f"{r[0]}\n({r[1]})" for r in rows], fontsize=8.5)
-    b.yaxis.grid(False)
-    b.xaxis.grid(True, color=C_GRID, linewidth=0.8)
-    b.set_xlim(0, 0.24)
-    b.set_xlabel("R² lead of best source layer over runner-up", fontsize=8.5, color=C_REF)
-    b.set_title("Is there one clear partner?", loc="left", fontsize=9.5, color=C_INK)
-    fig.suptitle("Same depth or shared layers give each target layer one clear partner; "
-                 "otherwise neighbours tie",
-                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
-    fig.tight_layout()
-    save(fig, "fig11_partner.png")
+    """Fig 5: (a, b) one target layer scored against every source layer, for a pair with a clear
+    partner and one without; (c) how far the best source layer leads the second best (left)
+    against the retention gained from k = 1 to k = 8 (right)."""
+    data = {d["label"]: d for d in (load_pair(p) for p in PAIRS)}
+    grids = {p["label"]: torch.load(RES / p["probe"], weights_only=False)["r2"]["k_content"]
+             .float().mean(-1).numpy() for p in PAIRS}
+    col = lambda lab: C_BOTH if DIFFERS[lab] == "depth and width" else C_ONE
+    with plt.rc_context(HOUSE):
+        fig = plt.figure(figsize=(6.3, 4.3))
+        gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.05], hspace=0.62, wspace=0.12)
+        axa = fig.add_subplot(gs[0, 0])
+        axb = fig.add_subplot(gs[0, 1], sharey=axa)
+        axc = fig.add_subplot(gs[1, :])
+        for ax, (lab, t, tag) in zip((axa, axb), [("4B → 8B", 18, "a"), ("8B → 32B", 32, "b")]):
+            v = grids[lab][:, t]
+            o = np.argsort(v)[::-1]
+            c = col(lab)
+            ax.yaxis.grid(True, color=H_GRID, lw=0.6)
+            ax.set_axisbelow(True)
+            ax.plot(np.arange(len(v)), v, color=c, lw=1.4)
+            ax.scatter(o[0], v[o[0]], s=22, color=c, zorder=3, edgecolor="white", lw=0.8)
+            ax.scatter(o[1], v[o[1]], s=22, facecolor="white", edgecolor=c, lw=1.1, zorder=3)
+            ax.set_title(f"{tag}   {lab}  ·  {DIFFERS[lab]}", loc="left", fontsize=8.5)
+            tgt = lab.split("→ ")[1]
+            ax.text(0.98, 0.04, f"target: {tgt} layer {t}", transform=ax.transAxes, ha="right",
+                    fontsize=7, color=H_SUB)
+            ax.set_xlim(-0.5, 35.5)
+            ax.set_ylim(0, 0.72)
+            ax.set_xticks([0, 10, 20, 30])
+            ax.tick_params(labelsize=7.5)
+            ax.set_xlabel("source layer", fontsize=8)
+        axa.set_ylabel("key R²", fontsize=8)
+        plt.setp(axb.get_yticklabels(), visible=False)
+        axa.text(18.8, 0.655, "best", fontsize=7, color=H_MUTED, va="center")
+        axa.text(21.8, 0.465, "second best", fontsize=7, color=H_MUTED, va="center")
+        scale, mid = 50, 4.0  # R² gap (0-0.2) drawn at 50x so both halves share one axis
+        for i, lab in enumerate(ORDER):
+            g = grids[lab]
+            top2 = np.sort(g, 0)[-2:]
+            gap = float((top2[1] - top2[0]).mean())
+            r = data[lab]["retention"]
+            gain = round(r["k8"], 1) - round(r["k1"], 1)  # matches the rounded Fig 2 labels
+            y, c = -i, col(lab)
+            axc.barh(y, -gap * scale, left=-mid, height=0.56, color=c)
+            axc.text(-mid - gap * scale - 0.25, y, f"{gap:.2f}", ha="right", va="center", fontsize=7)
+            axc.barh(y, gain, left=mid, height=0.56, color=c)
+            axc.text(mid + gain + 0.25, y, f"+{gain:.1f}", ha="left", va="center", fontsize=7)
+            axc.text(0, y + 0.13, lab, ha="center", va="center", fontsize=7.5)
+            axc.text(0, y - 0.22, DIFFERS[lab], ha="center", va="center", fontsize=6.5, color=H_SUB)
+        for sp in ("left", "bottom"):
+            axc.spines[sp].set_visible(False)
+        axc.set_yticks([])
+        axc.set_xticks([])
+        axc.set_xlim(-mid - 0.24 * scale, mid + 15.5)
+        axc.set_ylim(-4.5, 0.95)
+        axc.text(-mid, 0.75, "best minus second-best key R²", ha="right", va="center", fontsize=7.5,
+                 color=H_MUTED)
+        axc.text(mid, 0.75, "retention gain, k = 1 to k = 8 (points)", ha="left", va="center",
+                 fontsize=7.5, color=H_MUTED)
+        axc.set_title("c", loc="left", fontsize=8.5)
+        save_house(fig, "fig11_partner.png")
 
 
 def main():
