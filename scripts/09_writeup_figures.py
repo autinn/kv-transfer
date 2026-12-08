@@ -359,27 +359,26 @@ def fig_speedup():
 
 
 def fig_lineage():
-    """14B -> 32B: activation probe next to raw-weight similarity, same layer grid."""
-    w = json.loads((RES / "qwen3_14b_to_32b/kproj_cos.json").read_text())
-    pr = torch.load(RES / "qwen3_14b_to_32b/probe_r2_n500.pt", weights_only=False)
-    panels = [(np.array(w["cos"]), "Weights: cosine of k_proj matrices (no text involved)",
-               "cosine", 0.9),
-              (pr["r2"]["k_content"].float().mean(-1).numpy(),
-               "Behaviour: key R² on 500 FineWeb passages", "R²", 0.8)]
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4))
-    for ax, (g, title, cl, vmax) in zip(axes, panels):
-        im = ax.imshow(g, origin="lower", cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
-        ax.set_title(title, fontsize=9.5, color=C_INK, loc="left")
-        ax.set_xlabel("32B layer", fontsize=8.5, color=C_REF)
-        ax.tick_params(labelsize=8, colors=C_REF)
-        cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
-        cb.set_label(cl, fontsize=8, color=C_REF)
-        cb.ax.tick_params(labelsize=8, colors=C_REF)
-    axes[0].set_ylabel("14B layer", fontsize=8.5, color=C_REF)
-    fig.suptitle("Qwen3-32B reuses Qwen3-14B's layers: 0–31, then 8–39",
-                 x=0.06, ha="left", fontsize=11, color=C_INK, y=1.03)
-    fig.tight_layout()
-    save(fig, "fig7_lineage.png")
+    """Fig 7: cosine similarity between the k_proj weights of every 14B layer and every 32B layer,
+    from the weights alone. 32B layers 0-31 match 14B layers 0-31 and 32B layers 32-63 match
+    14B layers 8-39 (cosine 0.16-0.86); every other pair is at noise level (<= 0.004)."""
+    cos = np.array(json.loads((RES / "qwen3_14b_to_32b/kproj_cos.json").read_text())["cos"])
+    with plt.rc_context(HOUSE | {"axes.spines.top": True, "axes.spines.right": True}):
+        fig, ax = plt.subplots(figsize=(6.3, 2.6))
+        im = ax.imshow(cos, origin="lower", cmap="Blues", vmin=0, vmax=0.9, aspect="auto",
+                       interpolation="nearest")
+        ax.set_title("14B → 32B  ·  depth only", loc="left", fontsize=9)
+        ax.set_xlabel("32B layer (target)")
+        ax.set_ylabel("14B layer (source)")
+        ax.set_xticks(range(0, 64, 8))
+        ax.set_yticks(range(0, 40, 8))
+        for sp in ax.spines.values():
+            sp.set_linewidth(0.5)
+        cb = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.015)
+        cb.set_label("cosine similarity of key-projection weights", fontsize=7.5)
+        cb.ax.tick_params(labelsize=7)
+        cb.outline.set_linewidth(0.5)
+        save_house(fig, "fig7_lineage.png")
 
 
 def fig_same_target():
