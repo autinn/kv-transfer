@@ -24,3 +24,5 @@ results/family_matrix_pod/
 results/*/logs/
 results/*/pod/
 results/plots/*.png
+results/*/*.log
+results/*.yaml

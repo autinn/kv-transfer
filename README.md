@@ -11,6 +11,21 @@ gradient descent.
 This repo tests the method on five Qwen3 pairs, from 0.6B → 1.7B (smaller than anything in the
 paper) up to the paper's own 14B → 32B.
 
+**Headline result.** With a k = 8 mapper, the large model keeps 92–98% of its own HellaSwag
+accuracy on all five pairs (table below, Fig 1). On the paper's 14B → 32B pair it scores
+80.93 acc_norm, against 80.70 in the paper.
+
+**Quickstart** (any laptop, no GPU):
+
+```bash
+git clone https://github.com/autinn/kv-transfer && cd kv-transfer
+uv venv --python 3.12 && source .venv/bin/activate && uv pip install -e ".[dev,plot]"
+pytest tests/ -q -m "not slow"   # unit tests, a few seconds, no downloads
+bash scripts/run_laptop.sh       # about 25 min: reproduces the 0.6B → 1.7B, k = 1 row at small scale
+```
+
+The full runs need a data-centre GPU. Their time and cost are in [Full runs](#full-runs-gpu).
+
 ---
 
 ## Results
@@ -186,7 +201,10 @@ the committed results. It takes about a minute and needs no GPU.
 | `fig8_same_target_probe.png` | Same 32B target: probe from the 14B vs from the 8B |
 | `fig9_examples.png` | Two HellaSwag questions the mapper gets right and wrong (from `scripts/12_failure_examples.py`) |
 | `fig10_scale_vs_copies.png` | Retention with and without shared layers; what the full mapper adds over one layer |
-| `fig11_partner.png` | Does each target layer have one clear partner layer? Best single-layer R² by depth, and its lead over the runner-up |
+| `fig11a_partner_example.png` | One target layer scored against every source layer: 4B → 8B (one clear partner) vs 8B → 32B (none) |
+| `fig11b_partner_summary.png` | All pairs: best single-layer R² by depth, and its lead over the runner-up |
+| `fig12_mapper_gain.png` | Key R² on calibration text: best single source layer vs the k = 8 all-heads mapper, per pair |
+| `fig13_heads.png` | HellaSwag retention, same-head vs all-heads features (0.6B → 1.7B and 14B → 32B) |
 
 ---
 
@@ -225,10 +243,11 @@ RoPE base and the same tokenizer.
 ```
 src/kvtransfer/   rope, capture, kvstore (KV to disk once), batched_gram + stream (Gram
                   accumulators), ridge, select (top-k), mapper, graft, eval/, bench
-scripts/
+scripts/          numbered in pipeline order; there is no 01 (KV capture happens inside 02)
   02_probe_r2.py           probe: R² for every layer pair
   03_fit.py                fit mappers at each k (--all-heads, --holdout-shards)
   04_report_probe.py       probe → text report
+  05_eval.py               WikiText-2 perplexity
   07_eval_tasks.py         benchmark retention
   08_paired_test.py        paired significance test
   09_writeup_figures.py    all figures
@@ -241,3 +260,22 @@ configs/          one YAML per pair: models, calibration, device, λ, k, tasks
 results/          committed scores, probe grids and figures for every pair
 tests/            fast unit tests, plus slow end-to-end checks (-m slow)
 ```
+
+---
+
+## Citation
+
+The method is from:
+
+```bibtex
+@article{heo2026crossmodel,
+  title   = {Cross-Model KV Cache Transfer in LLM Families: A Closed-Form Linear Mapping for Prefill Reuse},
+  author  = {Heo, Taekyung and Shafipour, Rasoul and Zhao, Ritchie and Golub, Maximilian and
+             Kamani, Mohammad Mahdi and Borkar, Ritika and Chandran, Makesh Tarun and
+             Zardoshti, Pantea and Rouhani, Bita Darvish},
+  journal = {arXiv preprint arXiv:2608.03893},
+  year    = {2026}
+}
+```
+
+Code in this repo is MIT-licensed ([LICENSE](LICENSE)).
