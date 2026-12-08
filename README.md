@@ -147,9 +147,22 @@ accuracy is ±3–4 points, so this is a check that the code works, not a result
 
 ### Full runs (GPU)
 
-The full runs are expensive. Each pair needs a data-centre GPU (24 GB for 0.6B → 1.7B, 80 GB
-for the rest), 100 GB or more of disk, and one to several hours of GPU time. They were run on
-rented GPUs (Modal and a cloud pod). The laptop trial above is the cheap way to check the code.
+Each pair needs a data-centre GPU and 100 GB or more of disk. All runs used rented GPUs
+(Modal and a cloud pod). The laptop trial above is the cheap way to check the code.
+
+| Pair | GPU | GPU time: probe → fit (k = 1, 8) → HellaSwag | Cost (estimate) |
+|---|---|---:|---:|
+| 0.6B → 1.7B | A10, 24 GB | about 1.5 h | $1–2 |
+| 1.7B → 4B | A100, 80 GB | 1 h 18 min | $2–3 |
+| 4B → 8B | A100, 80 GB | 1 h 55 min | $3–4 |
+| 14B → 32B | H100, 80 GB | about 2 h | $5–8 |
+| 8B → 32B | H100, 80 GB (Modal) | under 3 h | $7–12 |
+
+The times are measured stage times, except 8B → 32B, which is bounded by the stage time limits in
+`modal_pair.py`. The costs are those times multiplied by on-demand list prices (about $1/h for an
+A10, $2/h for an A100 and $3–4/h for an H100), not billed amounts. Model downloads and setup add
+about 15 minutes per pair. Reproducing every row costs roughly $20–30. The speedup benchmark
+(`scripts/10_speedup.py`) is a separate run of about 2 hours on an H100 for both 32B pairs.
 
 ```bash
 bash scripts/run_pair.sh configs/qwen3_0.6b_to_1.7b.a10.yaml   # 24 GB GPU
@@ -174,9 +187,17 @@ Expected for 0.6B → 1.7B (committed as `results/qwen3_0.6b_to_1.7b/eval_tasks.
 
 ### Fitted mappers
 
-The mappers are 0.24–2.4 GB each, too large for git. The 0.6B → 1.7B (k = 1 and 8),
-1.7B → 4B and 4B → 8B mappers are on Hugging Face at
-[autinnn/qwen3-kv-transfer-mappers](https://huggingface.co/autinnn/qwen3-kv-transfer-mappers).
+The mappers are 0.24–4.3 GB each, too large for git. They are on Hugging Face at
+[autinnn/qwen3-kv-transfer-mappers](https://huggingface.co/autinnn/qwen3-kv-transfer-mappers):
+
+| Pair | On Hugging Face |
+|---|---|
+| 0.6B → 1.7B | k = 1, k = 8 |
+| 1.7B → 4B | k = 8 |
+| 4B → 8B | k = 8 |
+| 8B → 32B | k = 1, k = 8 |
+| 14B → 32B | not uploaded: the k = 8 mapper was fitted on a rented pod that has since been deleted. `run_pair.sh` with `configs/qwen3_14b_to_32b_replication.yaml` refits it in about 35 s on an H100, after the probe. |
+
 To score one without refitting:
 
 ```bash
