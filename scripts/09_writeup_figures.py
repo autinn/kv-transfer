@@ -501,7 +501,10 @@ def fig_partner_example():
                   frameon=False, fontsize=7.5, loc="upper left", ncol=2, handletextpad=0.2)
         ax.set_xlim(-0.5, 35.5)
         ax.set_ylim(0, 0.72)
-        ax.set_xticks([0, 10, 20, 30])
+        ax.set_xticks(range(0, 36, 5))
+        ax.tick_params(axis="x", which="major", length=4)
+        ax.set_xticks(range(0, 36), minor=True)  # one minor tick per source layer
+        ax.tick_params(axis="x", which="minor", length=2.2, width=0.6, color="#6b6b6b")
         ax.set_xlabel("source layer")
         ax.set_ylabel("key R²")
         save_house(fig, "fig11a_partner_example.png")
